@@ -1,0 +1,16 @@
+# Render Blueprint: the online DEMO (made-up data only).
+# Free plan: no persistent disk, so the demo resets to fresh sample data each
+# time Render restarts it. That is intended for a demo.
+services:
+  - type: web
+    name: agency-csr-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: DEMO_MODE
+        value: "true"
+      - key: SECURE_COOKIES
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"

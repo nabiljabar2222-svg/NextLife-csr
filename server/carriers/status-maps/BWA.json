@@ -1,0 +1,17 @@
+{
+  "carrier": "BWA",
+  "description": "Bluewater Assurance (Demo) — weekly pending report (manual upload); text statuses",
+  "statuses": {
+    "Submitted":  { "status": "APP_SUBMITTED" },
+    "Pending":    { "status": "PENDING_UW" },
+    "Pending - Reqs": { "status": "REQUIREMENTS_NEEDED" },
+    "Approved":   { "status": "APPROVED" },
+    "Issued":     { "status": "ISSUED" },
+    "Inforce":    { "status": "PAID_IN_FORCE" },
+    "Declined":   { "status": "DECLINED", "decision": "declined" },
+    "Withdrawn":  { "status": "WITHDRAWN", "decision": "withdrawn" },
+    "Not Taken":  { "status": "NOT_TAKEN", "decision": "not_taken" },
+    "Cancelled":  { "status": "CANCELED", "decision": "canceled" }
+  },
+  "requirementCategories": {}
+}

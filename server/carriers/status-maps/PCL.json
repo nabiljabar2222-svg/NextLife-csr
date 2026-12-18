@@ -1,0 +1,35 @@
+{
+  "carrier": "PCL",
+  "description": "Pinecrest Life (Demo) — nightly CSV data feed status codes",
+  "statuses": {
+    "S":  { "status": "APP_SUBMITTED" },
+    "P":  { "status": "PENDING_UW" },
+    "PR": { "status": "REQUIREMENTS_NEEDED" },
+    "A":  { "status": "APPROVED" },
+    "AR": { "status": "APPROVED", "decision": "rated" },
+    "I":  { "status": "ISSUED" },
+    "IF": { "status": "PAID_IN_FORCE" },
+    "D":  { "status": "DECLINED", "decision": "declined" },
+    "PP": { "status": "DECLINED", "decision": "postponed" },
+    "W":  { "status": "WITHDRAWN", "decision": "withdrawn" },
+    "IC": { "status": "WITHDRAWN", "decision": "closed_incomplete" },
+    "NT": { "status": "NOT_TAKEN", "decision": "not_taken" },
+    "C":  { "status": "CANCELED", "decision": "canceled" }
+  },
+  "reasonCodes": {
+    "D01": "Medical history disclosed in attending physician statement does not meet underwriting guidelines.",
+    "D02": "Prescription history indicates conditions outside underwriting guidelines.",
+    "D03": "Build (height/weight) outside of published underwriting guidelines.",
+    "D04": "Motor vehicle report outside underwriting guidelines.",
+    "P01": "Postponed pending completion of current medical treatment; may reapply after 6 months.",
+    "W01": "Withdrawn at producer request.",
+    "W02": "Closed as incomplete — requirements not received within 60 days.",
+    "C01": "Policy lapsed for non-payment of premium.",
+    "C02": "Cancelled during free-look period at owner request.",
+    "N01": "Policy not taken — delivery requirements not completed."
+  },
+  "requirementCategories": {
+    "APS": "aps", "MR": "medical_records", "EX": "exam", "LAB": "labs", "FIN": "financial",
+    "SIG": "signature", "AMD": "amendment", "PREM": "initial_premium", "TEL": "phone_interview"
+  }
+}

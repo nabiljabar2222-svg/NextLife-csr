@@ -1,0 +1,23 @@
+{
+  "name": "agency-csr",
+  "version": "0.1.0",
+  "description": "AI CSR & Operations System for a life insurance agency (MVP)",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node --no-warnings server/index.js",
+    "seed": "node --no-warnings scripts/seed.js",
+    "reset-demo": "node --no-warnings scripts/seed.js --reset",
+    "test": "node --no-warnings --test tests/*.test.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "express": "^5.3.0",
+    "nodemailer": "^10.6.7"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  }
+}

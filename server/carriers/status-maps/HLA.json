@@ -1,0 +1,21 @@
+{
+  "carrier": "HLA",
+  "description": "Harborview Life (Demo) — API with numeric status type codes (tc)",
+  "statuses": {
+    "2":  { "status": "APP_SUBMITTED" },
+    "22": { "status": "PENDING_UW" },
+    "21": { "status": "REQUIREMENTS_NEEDED" },
+    "23": { "status": "APPROVED" },
+    "24": { "status": "ISSUED" },
+    "1":  { "status": "PAID_IN_FORCE" },
+    "26": { "status": "DECLINED", "decision": "declined" },
+    "30": { "status": "DECLINED", "decision": "postponed" },
+    "27": { "status": "WITHDRAWN", "decision": "withdrawn" },
+    "28": { "status": "NOT_TAKEN", "decision": "not_taken" },
+    "29": { "status": "CANCELED", "decision": "canceled" }
+  },
+  "requirementCategories": {
+    "11": "aps", "12": "medical_records", "13": "exam", "14": "labs", "15": "financial",
+    "16": "signature", "17": "amendment", "18": "initial_premium", "19": "phone_interview"
+  }
+}

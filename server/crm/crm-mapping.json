@@ -1,0 +1,21 @@
+{
+  "_comment": "Maps canonical policy fields to the CRM's own field names. Produced after inspecting the CRM's API metadata (GET /meta). Only fields listed in 'writable' may ever be written by this system.",
+  "object": "opportunities",
+  "fields": {
+    "carrierCode": "carrier_code",
+    "carrierName": "carrier",
+    "productName": "product",
+    "policyNumber": "policy_no",
+    "applicationNumber": "app_no",
+    "stage": "stage",
+    "faceAmount": "face",
+    "annualPremium": "annual_premium",
+    "submittedDate": "submitted_on",
+    "issueDate": "issued_on",
+    "effectiveDate": "effective_on",
+    "carrierStatus": "carrier_status",
+    "carrierStatusNote": "carrier_status_note",
+    "lastCarrierUpdate": "carrier_last_update"
+  },
+  "writable": ["policyNumber", "stage", "issueDate", "effectiveDate", "carrierStatus", "carrierStatusNote", "lastCarrierUpdate"]
+}

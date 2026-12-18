@@ -1,0 +1,25 @@
+{
+  "carrier": "SML",
+  "description": "Summit Life (Demo) — REST API status strings",
+  "statuses": {
+    "APP RECEIVED":                 { "status": "APP_SUBMITTED" },
+    "PENDING - UNDERWRITING":       { "status": "PENDING_UW" },
+    "PENDING - REQUIREMENTS":       { "status": "REQUIREMENTS_NEEDED" },
+    "APPROVED - PENDING ISSUE":     { "status": "APPROVED", "decision": "approved_as_applied" },
+    "APPROVED OTHER THAN APPLIED":  { "status": "APPROVED", "decision": "rated" },
+    "ISSUED - PENDING DELIVERY":    { "status": "ISSUED" },
+    "IN FORCE":                     { "status": "PAID_IN_FORCE" },
+    "DECLINED":                     { "status": "DECLINED", "decision": "declined" },
+    "POSTPONED":                    { "status": "DECLINED", "decision": "postponed" },
+    "WITHDRAWN":                    { "status": "WITHDRAWN", "decision": "withdrawn" },
+    "INCOMPLETE - CLOSED":          { "status": "WITHDRAWN", "decision": "closed_incomplete" },
+    "NOT TAKEN":                    { "status": "NOT_TAKEN", "decision": "not_taken" },
+    "CANCELLED":                    { "status": "CANCELED", "decision": "canceled" },
+    "LAPSED":                       { "status": "CANCELED", "decision": "canceled" },
+    "FREE LOOK CANCEL":             { "status": "CANCELED", "decision": "canceled" }
+  },
+  "requirementCategories": {
+    "APS": "aps", "MEDREC": "medical_records", "PARAMED": "exam", "BLOOD": "labs", "FINQ": "financial",
+    "SIG": "signature", "AMEND": "amendment", "CWA": "initial_premium", "PHI": "phone_interview"
+  }
+}

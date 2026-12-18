@@ -1,0 +1,24 @@
+{
+  "carrier": "CRM",
+  "description": "Agency CRM pipeline stages (sandbox CRM). Edit to match your CRM.",
+  "statuses": {
+    "Lead":          { "status": "LEAD" },
+    "App Started":   { "status": "APP_STARTED" },
+    "Submitted":     { "status": "APP_SUBMITTED" },
+    "Underwriting":  { "status": "PENDING_UW" },
+    "Reqs Out":      { "status": "REQUIREMENTS_NEEDED" },
+    "Approved":      { "status": "APPROVED" },
+    "Issued":        { "status": "ISSUED" },
+    "Issued - Unpaid": { "status": "ISSUED_NOT_PAID" },
+    "Placed/Paid":   { "status": "PAID_IN_FORCE" },
+    "Declined":      { "status": "DECLINED" },
+    "Withdrawn":     { "status": "WITHDRAWN" },
+    "Cancelled":     { "status": "CANCELED" },
+    "NTO":           { "status": "NOT_TAKEN" }
+  },
+  "reverse": {
+    "LEAD": "Lead", "APP_STARTED": "App Started", "APP_SUBMITTED": "Submitted", "PENDING_UW": "Underwriting",
+    "REQUIREMENTS_NEEDED": "Reqs Out", "APPROVED": "Approved", "ISSUED": "Issued", "ISSUED_NOT_PAID": "Issued - Unpaid",
+    "PAID_IN_FORCE": "Placed/Paid", "DECLINED": "Declined", "WITHDRAWN": "Withdrawn", "CANCELED": "Cancelled", "NOT_TAKEN": "NTO"
+  }
+}
