@@ -20,5 +20,8 @@ export async function bootstrapDemo() {
     n++;
   }
   console.log(`[demo] ${n} carrier portal check-ins loaded`);
+  const { loadSampleEmails } = await import('./sampleEmails.js');
+  const em = await loadSampleEmails();
+  console.log(`[demo] ${em.emails} sample carrier emails: ${JSON.stringify(em.byOutcome)}`);
   console.log(`[demo] ready in ${Date.now() - t0} ms`);
 }

@@ -92,3 +92,17 @@ test('PolicyTek connection: save, test, key never echoed, records held until map
   assert.equal(sync.status, 400);
   assert.match(sync.body.error, /record mapping/);
 });
+
+test('tracking mailbox: saved without echoing the password; an unreachable server is reported, not hidden', async () => {
+  const PW = 'abcd efgh ijkl mnop';
+  assert.equal((await call('PUT', '/api/integrations/mailbox', { host: 'localhost', user: 'x@agency.test', password: PW })).status, 400);
+  assert.equal((await call('PUT', '/api/integrations/mailbox', { host: 'imap.invalid', port: 993, user: 'carrier-updates@agency.test', password: PW, everyMinutes: 10 })).status, 200);
+  const info = await call('GET', '/api/integrations/mailbox');
+  assert.equal(info.body.hasPassword, true);
+  assert.ok(!info.text.includes('efgh'), 'password never returned');
+  assert.equal(info.body.domains.length, 8);
+  const chk = (await call('POST', '/api/integrations/mailbox/check')).body;
+  assert.equal(chk.ok, false);
+  assert.match(chk.message, /Could not check the mailbox|refused the sign-in/);
+  assert.ok(!(await call('GET', '/api/admin/audit?limit=2000')).text.includes('efgh'));
+});

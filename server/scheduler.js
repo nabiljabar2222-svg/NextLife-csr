@@ -5,6 +5,7 @@ import { adapterFor } from './carriers/registry.js';
 import { syncCarrier } from './sync/carrierSync.js';
 import { syncFromCrm } from './crm/crmService.js';
 import { crmSyncAllowed } from './crm/connection.js';
+import { mailboxDue, checkMailbox } from './email/mailbox.js';
 import { emit, flushOutbox } from './notifications/notificationService.js';
 import { audit } from './audit/audit.js';
 import { config } from './config.js';
@@ -53,6 +54,7 @@ export async function tick() {
     }
     const lastCrm = get(`SELECT MAX(started_at) t FROM sync_runs WHERE source = 'crm'`)?.t;
     if (crmSyncAllowed() && minutesSince(lastCrm) >= getSettingInt('crm_sync_minutes')) await syncFromCrm({ trigger: 'schedule' }).catch(() => {});
+    if (mailboxDue()) await checkMailbox({ trigger: 'schedule' }).catch(() => {});
     thresholdAlerts();
     await flushOutbox();
     const lastPurge = get(`SELECT value FROM settings WHERE key = 'last_retention_purge'`)?.value;

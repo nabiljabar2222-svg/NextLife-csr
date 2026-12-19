@@ -212,3 +212,8 @@ pre.json { background: #f6f7f9; padding: 8px; border-radius: 6px; font-size: 11.
 .crmform input { display: block; width: 100%; margin-top: 3px; }
 .crmform details { grid-column: 1 / -1; }
 .crmform details label { display: inline-block; width: 260px; margin: 6px 14px 0 0; }
+
+/* Carrier emails */
+.email-card .quote { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+.email-body { white-space: pre-wrap; background: #f7f7f9; border: 1px solid var(--line, #e5e7eb); border-radius: 8px; padding: 12px; font-size: 12px; max-height: 360px; overflow: auto; margin-top: 10px; }
+.crmform select { display: block; width: 100%; margin-top: 3px; }

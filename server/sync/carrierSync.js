@@ -287,7 +287,7 @@ export async function ingestWebhook(carrierCode, rawBody, headers) {
  * Record what a person saw in a carrier's agent portal for one policy.
  * `entry` holds only the fields they filled in, plus statusRaw (portal wording) and stdStatus.
  */
-export async function ingestPortalEntry(policyId, entry, { enteredBy, trigger = 'manual' } = {}) {
+export async function ingestPortalEntry(policyId, entry, { enteredBy, trigger = 'manual', via = 'portal' } = {}) {
   const policy = get('SELECT * FROM policies WHERE id = ?', [policyId]);
   if (!policy) throw Object.assign(new Error('Policy not found'), { status: 404 });
   const carrier = getCarrier(policy.carrier_id);
@@ -295,13 +295,14 @@ export async function ingestPortalEntry(policyId, entry, { enteredBy, trigger = 
   if (!base.manual) throw Object.assign(new Error(`${carrier.name} is connected by ${carrier.integration_type}; portal entries are only for carriers without a data connection.`), { status: 400 });
   const fields = Object.keys(CANONICAL_FIELDS).filter((k) => entry[k] !== undefined);
   if (!fields.includes('statusRaw')) fields.push('statusRaw');
-  const adapter = base.forEntry(fields, enteredBy);
+  const adapter = base.forEntry(fields, enteredBy, via);
   // For a portal check the "retrieved" time is when the person looked at the portal.
   const checkedAt = entry.checkedAt || new Date().toISOString();
   const { checkedAt: _c, ...fieldsOnly } = entry;
   const rec = { ...fieldsOnly, policyId, carrierUpdatedAt: checkedAt };
   const stats = await ingest(carrier, adapter, [rec], { trigger, retrievedAt: checkedAt });
-  run('UPDATE carriers SET last_sync_at=?, last_sync_status=?, last_sync_message=? WHERE id=?', [nowIso(), 'success', `Portal check-in by ${enteredBy}`, carrier.id]);
+  const msg = via === 'email' ? `Carrier email${enteredBy ? ` confirmed by ${enteredBy}` : ' read automatically'}` : via === 'report' ? `Report uploaded by ${enteredBy}` : `Portal check-in by ${enteredBy}`;
+  run('UPDATE carriers SET last_sync_at=?, last_sync_status=?, last_sync_message=? WHERE id=?', [nowIso(), 'success', msg, carrier.id]);
   return stats;
 }
 

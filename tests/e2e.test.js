@@ -227,7 +227,7 @@ test('payment status is shown per policy and can be filtered, never assumed', as
   assert.ok(pending.every((r) => r.paymentKey !== 'current'), 'pending applications are never shown as paid');
   const d = (await c('GET', `/api/policies/${behind.rows[0].id}`)).body;
   assert.match(d.payment.label, /paid to \d{4}-\d{2}-\d{2}/);
-  assert.match(d.fields.find((f) => f.key === 'premium_status').source, /portal — entered by/);
+  assert.match(d.fields.find((f) => f.key === 'premium_status').source, /portal — entered by|email — (read automatically|confirmed by)/);
 });
 
 test('the demo refuses real PolicyTek credentials; only owners/admins see the connection', async () => {
@@ -240,4 +240,43 @@ test('the demo refuses real PolicyTek credentials; only owners/admins see the co
   assert.equal(r.status, 403);
   const t = (await o('POST', '/api/integrations/crm/test')).body;
   assert.equal(t.ok, true, t.message); // the sandbox stand-in answers
+});
+
+test('carrier emails: clear updates recorded automatically, adverse ones held for a person, duplicates ignored', async () => {
+  const csr = await client().login('csr@demo-agency.test');
+  const first = (await csr('GET', '/api/emails')).body;
+  assert.equal(first.counts.applied, 4); assert.equal(first.counts.needs_review, 2); assert.equal(first.counts.no_update, 1);
+  assert.ok(first.emails.find((e) => e.outcome === 'applied' && e.decision.premiumStatus === 'past_due'), 'returned-draft email marks the premium past due');
+
+  const pending = (await csr('GET', '/api/policies?status=PENDING_UW&limit=50')).body.rows.filter((r) => r.policyNumber || r.applicationNumber);
+  const [a, b] = pending;
+  const ref = (p) => p.policyNumber || p.applicationNumber;
+  const approve = `Subject: Case update\nFrom: New Business <nb@example.com>\n\nThe application ${ref(a)} for ${a.client} has been approved as applied. Thank you, ${a.carrier}`;
+  const r1 = (await csr('POST', '/api/emails/import', { pasted: approve })).body;
+  assert.equal(r1.outcome, 'applied', r1.reason);
+  const det = (await csr('GET', `/api/policies/${a.id}`)).body;
+  assert.equal(det.status.std, 'APPROVED');
+  assert.match(JSON.stringify(det), /email — read automatically/);
+  assert.equal((await csr('POST', '/api/emails/import', { pasted: approve })).body.duplicate, true);
+
+  const decline = `Subject: Underwriting decision\n\nRe: application ${ref(b)}. We are unable to offer coverage on this application. ${b.carrier} Underwriting`;
+  const r2 = (await csr('POST', '/api/emails/import', { pasted: decline })).body;
+  assert.equal(r2.outcome, 'needs_review');
+  assert.notEqual((await csr('GET', `/api/policies/${b.id}`)).body.status.std, 'DECLINED', 'not recorded until a person confirms');
+  assert.equal((await csr('POST', `/api/emails/${r2.id}/confirm`, { policyId: b.id, stdStatus: 'DECLINED', statusRaw: 'We are unable to offer coverage on this application.' })).status, 200);
+  const after = (await csr('GET', `/api/policies/${b.id}`)).body;
+  assert.equal(after.status.std, 'DECLINED');
+  assert.match(JSON.stringify(after), /email — confirmed by Carlos Diaz/);
+  assert.equal((await csr('POST', `/api/emails/${r2.id}/confirm`, { policyId: b.id, stdStatus: 'DECLINED', statusRaw: 'x' })).status, 409);
+
+  const junk = (await csr('POST', '/api/emails/import', { pasted: 'Join our webinar about new rates next Tuesday. Lots of great information for agents.' })).body;
+  assert.equal(junk.outcome, 'no_update');
+});
+
+test('carrier emails: agents cannot see the inbox; the demo refuses a real mailbox', async () => {
+  const agent = await client().login('mike@demo-agency.test');
+  assert.equal((await agent('GET', '/api/emails')).status, 403);
+  const o = await client().login('owner@demo-agency.test');
+  const r = await o('PUT', '/api/integrations/mailbox', { host: 'imap.gmail.com', port: 993, user: 'x@gmail.com', password: 'abcd efgh ijkl mnop' });
+  assert.equal(r.status, 403);
 });

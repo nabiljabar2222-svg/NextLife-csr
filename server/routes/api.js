@@ -13,6 +13,9 @@ import { listCarriers, getCarrier, adapterFor, capabilityMatrix } from '../carri
 import { syncCarrier, ingestUpload, ingestWebhook, ingestPortalEntry } from '../sync/carrierSync.js';
 import { syncFromCrm, crmRecordUrl, crmChangeHistory, describeCrm, resetCrmAdapter } from '../crm/crmService.js';
 import { connectionInfo, saveConnection, testConnection, crmMode } from '../crm/connection.js';
+import { parseRaw, parsePasted, processEmail, confirmEmail, dismissEmail, listEmails, getEmailBody, emailCounts } from '../email/intake.js';
+import { mailboxInfo, saveMailbox, checkMailbox } from '../email/mailbox.js';
+import { carrierDomains } from '../email/reader.js';
 import { prefsFor, savePrefs, EVENT_TYPES, unreadCount } from '../notifications/notificationService.js';
 import { storeDocument, readDocument, documentsForPolicy } from '../documents.js';
 import { STATUS_LABEL, GROUPS, isStatus } from '../normalization/statuses.js';
@@ -88,7 +91,7 @@ export function apiRouter() {
     if (!req.user) return res.status(401).json({ error: 'Not signed in', pendingMfa: !!req.pendingUser, sessionExpired: !!req.sessionExpired, demoMode: config.demoMode });
     res.json({
       user: { id: req.user.id, name: req.user.name, email: req.user.email, role: req.user.role, agentId: req.user.agent_id },
-      access: describeAccess(req.user), ai: engineStatus(), demoMode: config.demoMode, unread: unreadCount(req.user.id), pendingAccessRequests: can(req.user, 'users.manage') ? pendingRequestCount() : 0,
+      access: describeAccess(req.user), ai: engineStatus(), demoMode: config.demoMode, unread: unreadCount(req.user.id), pendingAccessRequests: can(req.user, 'users.manage') ? pendingRequestCount() : 0, emailsToReview: can(req.user, 'carrier.enter') ? (emailCounts().needs_review || 0) : 0,
       sessionIdleMinutes: config.security.sessionIdleMinutes, statusLabels: STATUS_LABEL, groups: GROUPS, crmName: getSetting('crm_name') || 'CRM',
       carriers: listCarriers().map((c) => ({ id: c.id, code: c.code, name: c.name, manual: c.integration_type === 'manual_entry' })), portalCheckDays: getSettingInt('portal_check_days'),
     });
@@ -166,6 +169,57 @@ export function apiRouter() {
       details: { carrier: d.carrierCode, fields: Object.keys(entry), stdStatus: entry.stdStatus, statusRaw: entry.statusRaw } });
     res.json({ ok: true, stats });
   }));
+  // ------------------------------------------------------------ carrier emails
+  r.get('/emails', requirePerm('carrier.enter'), (req, res) => {
+    const outcome = ['needs_review', 'applied', 'confirmed', 'dismissed', 'no_update'].includes(req.query.outcome) ? req.query.outcome : null;
+    const m = mailboxInfo();
+    res.json({ emails: listEmails({ outcome }), counts: emailCounts(), canManage: can(req.user, 'integrations.manage'),
+      mailbox: { connected: !!(m.host && m.hasPassword), enabled: m.enabled, user: m.user, lastCheck: m.lastCheck, everyMinutes: m.everyMinutes }, demoMode: config.demoMode });
+  });
+  r.get('/emails/:id/body', requirePerm('carrier.enter'), (req, res) => {
+    const body = getEmailBody(Number(req.params.id));
+    if (body == null) return res.status(404).json({ error: 'Not found' });
+    audit({ user: req.user, action: 'carrier_email.view', resourceType: 'carrier_email', resourceId: req.params.id, ip: req.ip });
+    res.json({ body });
+  });
+  r.post('/emails/import', requirePerm('carrier.enter'), express.raw({ type: ['message/rfc822', 'application/octet-stream', 'text/plain'], limit: '5mb' }), wrap(async (req, res) => {
+    let parsed;
+    if (Buffer.isBuffer(req.body) && req.body.length) parsed = await parseRaw(req.body);
+    else if (req.body?.pasted && String(req.body.pasted).trim().length > 20) parsed = parsePasted(req.body.pasted);
+    else return res.status(400).json({ error: 'Paste the whole email (at least a few lines), or upload a .eml file.' });
+    const out = await processEmail(parsed, { intake: Buffer.isBuffer(req.body) ? 'upload' : 'paste', user: req.user });
+    if (out.error) return res.status(400).json(out);
+    res.json(out);
+  }));
+  r.post('/emails/:id/confirm', requirePerm('carrier.enter'), wrap(async (req, res) => {
+    if (req.body?.policyId && !Q.getPolicyDetail(req.user, req.body.policyId)) return res.status(404).json({ error: 'Policy not found' });
+    const out = await confirmEmail(Number(req.params.id), req.body || {}, req.user);
+    return out.ok ? res.json(out) : res.status(out.status).json({ error: out.error });
+  }));
+  r.post('/emails/:id/dismiss', requirePerm('carrier.enter'), (req, res) => {
+    const out = dismissEmail(Number(req.params.id), req.body || {}, req.user);
+    return out.ok ? res.json(out) : res.status(out.status).json({ error: out.error });
+  });
+  r.get('/integrations/mailbox', requirePerm('integrations.manage'), (_req, res) => res.json({ ...mailboxInfo(),
+    domains: all('SELECT id, code, name, settings_json FROM carriers ORDER BY name').map((c) => ({ id: c.id, code: c.code, name: c.name, domains: carrierDomains(c) })) }));
+  r.put('/integrations/mailbox', requirePerm('integrations.manage'), (req, res) => {
+    const out = saveMailbox(req.body || {}, req.user);
+    return out.ok ? res.json(out) : res.status(out.status).json({ error: out.error });
+  });
+  r.post('/integrations/mailbox/check', requirePerm('sync.run'), wrap(async (req, res) => {
+    if (limited(req, 'mailcheck', 20, 15 * 60_000)) return res.status(429).json({ error: 'Too many checks. Wait a few minutes.' });
+    res.json(await checkMailbox({ trigger: 'manual', user: req.user }));
+  }));
+  r.put('/integrations/carriers/:id/email-domains', requirePerm('integrations.manage'), (req, res) => {
+    const c = getCarrier(req.params.id);
+    if (!c) return res.status(404).json({ error: 'Not found' });
+    const domains = [...new Set(String(req.body?.domains || '').toLowerCase().split(/[\s,;]+/).map((d) => d.replace(/^.*@/, '').trim()).filter(Boolean))];
+    if (domains.length > 10 || domains.some((d) => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d))) return res.status(400).json({ error: 'Enter sender domains like americo.com, separated by commas (up to 10).' });
+    const settings = { ...JSON.parse(c.settings_json || '{}'), emailDomains: domains };
+    run('UPDATE carriers SET settings_json = ? WHERE id = ?', [JSON.stringify(settings), c.id]);
+    audit({ user: req.user, action: 'carrier.email_domains', resourceType: 'carrier', resourceId: c.code, details: { domains } });
+    res.json({ ok: true, domains });
+  });
   r.get('/portal-checks', requirePerm('policies.read'), (req, res) => res.json(Q.portalChecksDue(req.user, { days: req.query.days ? Number(req.query.days) : undefined })));
 
   r.get('/problems', requirePerm('policies.read'), (req, res) => res.json(Q.problemApplications(req.user, { kind: req.query.kind || 'all', range: req.query.range, agentId: req.query.agentId || undefined })));

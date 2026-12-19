@@ -199,14 +199,14 @@ async function renderSetup(token) {
 // ------------------------------------------------------------------ shell
 const NAV = [
   ['dashboard', '▦', 'Dashboard'], ['assistant', '✦', 'AI Assistant'], ['policies', '☰', 'Policies & Apps'],
-  ['attention', '⚑', 'Needs Attention'], ['checkins', '✎', 'Portal Check-ins', 'carrier.enter'], ['discrepancies', '⇄', 'CRM vs Carrier'], ['notifications', '🔔', 'Notifications'],
+  ['attention', '⚑', 'Needs Attention'], ['checkins', '✎', 'Portal Check-ins', 'carrier.enter'], ['emails', '✉', 'Carrier Emails', 'carrier.enter'], ['discrepancies', '⇄', 'CRM vs Carrier'], ['notifications', '🔔', 'Notifications'],
 ];
 function shell(active, title, sub = '', right = '') {
   const m = state.me;
   const adminLinks = [];
   if (can('policies.read')) adminLinks.push(['integrations', '⛓', 'Integrations']);
   if (can('users.manage') || can('audit.read') || can('settings.manage')) adminLinks.push(['admin', '⚙', 'Administration']);
-  const link = ([k, i, l]) => `<a href="#/${k}" class="${active === k ? 'on' : ''}"><span class="ico" aria-hidden="true">${i}</span>${l}${k === 'notifications' && m.unread ? `<span class="count">${m.unread}</span>` : ''}${k === 'admin' && m.pendingAccessRequests ? `<span class="count req" title="Access requests waiting">${m.pendingAccessRequests}</span>` : ''}</a>`;
+  const link = ([k, i, l]) => `<a href="#/${k}" class="${active === k ? 'on' : ''}"><span class="ico" aria-hidden="true">${i}</span>${l}${k === 'notifications' && m.unread ? `<span class="count">${m.unread}</span>` : ''}${k === 'emails' && m.emailsToReview ? `<span class="count req" title="Carrier emails to review">${m.emailsToReview}</span>` : ''}${k === 'admin' && m.pendingAccessRequests ? `<span class="count req" title="Access requests waiting">${m.pendingAccessRequests}</span>` : ''}</a>`;
   app.innerHTML = `
   <div class="shell">
     <aside class="side">
@@ -656,6 +656,90 @@ async function renderCheckins() {
   page.querySelectorAll('[data-jump]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); $('#ck-' + a.dataset.jump).scrollIntoView({ behavior: 'smooth' }); }));
 }
 
+// ------------------------------------------------------------------ carrier emails
+async function refreshMe() { try { state.me = await api('GET', '/auth/me'); } catch { /* signed out */ } }
+const PREM_LABEL = { current: 'Current', grace_period: 'Grace period', past_due: 'Past due', lapsed: 'Lapsed' };
+const OUTCOME = { applied: ['good', '✓ Recorded automatically'], confirmed: ['good', '✓ Confirmed'], needs_review: ['warn', '! Needs review'], dismissed: ['muted', 'Dismissed'], no_update: ['muted', 'No update'] };
+async function renderEmails() {
+  const page = shell('emails', 'Carrier emails', 'Carrier status emails, read automatically. Clear updates are recorded on the policy; anything uncertain or adverse waits here for a person.');
+  const d = await api('GET', '/emails');
+  const c = d.counts, review = d.emails.filter((e) => e.outcome === 'needs_review'), rest = d.emails.filter((e) => e.outcome !== 'needs_review');
+  const mb = d.mailbox;
+  const mbLine = mb.connected
+    ? `Checking <b>${esc(mb.user)}</b> every ${mb.everyMinutes} minutes${mb.lastCheck ? ` · last check ${ago(mb.lastCheck.at)}: ${esc(mb.lastCheck.message || '')}` : ''}${mb.enabled ? '' : ' · <b>paused</b>'}`
+    : d.demoMode ? 'Demo: these are made-up sample emails. Paste or upload one to try it. A real mailbox is connected on your live setup.'
+      : `No tracking mailbox connected yet.${d.canManage ? ' <a href="#/integrations">Set it up in Integrations</a>.' : ' Ask an administrator to set it up.'}`;
+  const st = Object.entries(state.me.statusLabels).filter(([k]) => k !== 'UNMAPPED');
+  const card = (e) => {
+    const dec = e.decision || {};
+    const opts = [e.policy, ...e.candidates].filter(Boolean);
+    return `<div class="card email-card" data-email="${e.id}"><h2>${esc(e.subject || '(no subject)')}<span class="right"><span class="badge b-warn">! Needs review</span></span></h2>
+      <div class="small muted">${esc(e.from || '')} · ${fmtDate(e.receivedAt)} · ${esc(e.carrier || 'carrier not recognized')}</div>
+      <div class="alertbox warn" style="margin:8px 0">${esc(e.reason || '')}</div>
+      ${(dec.evidence || []).length ? `<div class="quote">${dec.evidence.map((q) => `“${esc(q)}”`).join('<br>')}<div class="small muted">the email's own words</div></div>` : ''}
+      <div class="crmform" style="margin-top:10px">
+        <label>Policy this email is about<select data-f="policyId"><option value="">— choose —</option>${opts.map((p) => `<option value="${esc(p.id)}" ${p.id === e.policy?.id ? 'selected' : ''}>${esc(p.client)} · ${esc(p.carrier)} · ${esc(p.number || '')} (${esc(p.statusLabel)})</option>`).join('')}</select>
+          ${!e.policy && e.candidates.length ? `<div class="small" style="margin-top:4px">Suggested from the client name in the email: ${e.candidates.map((p) => `<b>${esc(p.client)}</b> (${esc(p.carrier)}, ${esc(p.statusLabel)})`).join(', ')}. Check it before recording.</div>` : ''}
+          <input data-f="search" placeholder="…or search client name or policy #" style="margin-top:6px"><div data-f="results" class="small"></div></label>
+        <label>Status the email shows<select data-f="stdStatus"><option value="">— choose —</option>${st.map(([k, l]) => `<option value="${k}" ${k === dec.stdStatus ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label>Premium<select data-f="premiumStatus"><option value="">No change</option>${Object.entries(PREM_LABEL).map(([k, l]) => `<option value="${k}" ${k === dec.premiumStatus ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Carrier's wording (kept as the original status)<input data-f="statusRaw" value="${esc(dec.statusRaw || '')}"></label>
+      </div>
+      <div class="filters" style="margin-top:10px"><button class="btn primary sm" data-do="confirm">Record on policy</button><button class="btn sm" data-do="dismiss">Dismiss</button><button class="btn sm" data-do="body">Show email</button><span class="small" data-f="msg"></span></div>
+      <pre class="email-body" hidden></pre></div>`;
+  };
+  page.innerHTML = `
+    <div class="kpis k5">${[['Needs review', c.needs_review || 0, 'warn'], ['Recorded automatically', c.applied || 0, 'good'], ['Confirmed by staff', c.confirmed || 0, 'good'], ['No update', c.no_update || 0, 'muted'], ['Dismissed', c.dismissed || 0, 'muted']]
+      .map(([l, n]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${num(n)}</div></div>`).join('')}</div>
+    <div class="card"><h2>Bring in emails <span class="hint">${mbLine}</span>${mb.connected && can('sync.run') ? '<span class="right"><button class="btn sm" id="mbCheck">Check mailbox now</button></span>' : ''}</h2>
+      <div class="filters"><textarea id="paste" rows="4" placeholder="Paste a carrier email here (include the subject and the policy or application number)…" style="flex:1;min-width:300px"></textarea></div>
+      <div class="filters"><button class="btn primary sm" id="pasteGo">Read pasted email</button><span class="muted small">or</span><input type="file" id="emlFile" accept=".eml,message/rfc822"><button class="btn sm" id="emlGo">Upload .eml file</button><span id="impMsg" class="small"></span></div></div>
+    ${review.length ? review.map(card).join('') : '<div class="card"><div class="empty">✓ No carrier emails waiting for review.</div></div>'}
+    <div class="card"><h2>Recent emails</h2>${table([
+      { key: 'receivedAt', label: 'Received', render: (e) => `${fmtDate(e.receivedAt)}` },
+      { key: 'subject', label: 'Email', render: (e) => `<b>${esc(e.subject || '(no subject)')}</b><br><span class="muted small">${esc(e.from || '')}</span>` },
+      { key: 'policy', label: 'Policy', render: (e) => (e.policy ? `<a href="#/policy/${esc(e.policy.id)}">${esc(e.policy.client)}</a><br><span class="muted small">${esc(e.policy.carrier)} · ${esc(e.policy.number || '')}</span>` : '<span class="muted">—</span>') },
+      { key: 'outcome', label: 'Result', render: (e) => `<span class="badge b-${OUTCOME[e.outcome][0]}">${OUTCOME[e.outcome][1]}</span>${e.decidedBy ? `<br><span class="muted small">by ${esc(e.decidedBy)}</span>` : ''}` },
+      { key: 'decision', label: 'What it said', render: (e) => (e.decision?.stdStatus && ['applied', 'confirmed'].includes(e.outcome) ? `${badge(e.decision.stdStatus)}${e.decision.premiumStatus ? ' ' + esc(PREM_LABEL[e.decision.premiumStatus]) : ''}<br><span class="muted small">“${esc((e.decision.statusRaw || '').slice(0, 90))}”</span>` : `<span class="muted small">${esc(e.reason || '')}</span>`) },
+    ], rest)}</div>`;
+  const msg = (t) => { $('#impMsg').textContent = t; };
+  const after = (r) => { toast(r.duplicate ? 'Already read this email' : { applied: 'Recorded on the policy', needs_review: 'Needs review — see below', no_update: r.reason || 'No update found' }[r.outcome] || 'Done'); refreshMe().then(renderEmails); };
+  $('#pasteGo').addEventListener('click', async () => { msg('Reading…'); try { after(await api('POST', '/emails/import', { pasted: $('#paste').value })); } catch (e) { msg(e.message); } });
+  $('#emlGo').addEventListener('click', async () => {
+    const f = $('#emlFile').files[0]; if (!f) return msg('Choose a .eml file first.');
+    msg('Reading…'); try { after(await api('POST', '/emails/import', await f.arrayBuffer(), { raw: true, headers: { 'Content-Type': 'message/rfc822' } })); } catch (e) { msg(e.message); }
+  });
+  $('#mbCheck')?.addEventListener('click', async () => { msg('Checking…'); try { const r = await api('POST', '/integrations/mailbox/check'); toast(r.message || 'Checked'); refreshMe().then(renderEmails); } catch (e) { msg(e.message); } });
+  page.querySelectorAll('[data-email]').forEach((box) => {
+    const id = box.dataset.email, f = (k) => box.querySelector(`[data-f="${k}"]`), out = (t) => { f('msg').textContent = t; };
+    let timer;
+    f('search').addEventListener('input', () => {
+      clearTimeout(timer); const q = f('search').value.trim(); if (q.length < 2) { f('results').innerHTML = ''; return; }
+      timer = setTimeout(async () => {
+        const r = await api('GET', `/policies?q=${encodeURIComponent(q)}&limit=8`);
+        f('results').innerHTML = (r.rows || []).map((p) => `<a href="#" data-pick="${esc(p.id)}" data-label="${esc(`${p.client} · ${p.carrier} · ${p.policyNumber || p.applicationNumber || ''} (${p.statusLabel})`)}">${esc(p.client)} · ${esc(p.carrier)} · ${esc(p.policyNumber || p.applicationNumber || '')}</a>`).join('<br>') || 'No match';
+        f('results').querySelectorAll('[data-pick]').forEach((a) => a.addEventListener('click', (ev) => {
+          ev.preventDefault(); const sel = f('policyId');
+          if (![...sel.options].some((o) => o.value === a.dataset.pick)) sel.add(new Option(a.dataset.label, a.dataset.pick));
+          sel.value = a.dataset.pick; f('results').innerHTML = ''; f('search').value = '';
+        }));
+      }, 250);
+    });
+    box.querySelector('[data-do="confirm"]').addEventListener('click', async () => {
+      const body = { policyId: f('policyId').value, stdStatus: f('stdStatus').value, premiumStatus: f('premiumStatus').value || null, statusRaw: f('statusRaw').value };
+      if (!body.policyId) return out('Choose the policy first.');
+      if (!body.stdStatus) return out('Choose the status the email shows.');
+      out('Recording…'); try { await api('POST', `/emails/${id}/confirm`, body); toast('Recorded on the policy'); refreshMe().then(renderEmails); } catch (e) { out(e.message); }
+    });
+    box.querySelector('[data-do="dismiss"]').addEventListener('click', async () => { try { await api('POST', `/emails/${id}/dismiss`, {}); toast('Dismissed'); refreshMe().then(renderEmails); } catch (e) { out(e.message); } });
+    box.querySelector('[data-do="body"]').addEventListener('click', async (ev) => {
+      const pre = box.querySelector('.email-body');
+      if (!pre.hidden) { pre.hidden = true; ev.target.textContent = 'Show email'; return; }
+      try { pre.textContent = (await api('GET', `/emails/${id}/body`)).body; pre.hidden = false; ev.target.textContent = 'Hide email'; } catch (e) { out(e.message); }
+    });
+  });
+}
+
 // ------------------------------------------------------------------ CRM update confirmation card
 function actionCard(a) {
   return `<div class="action-card" data-action="${esc(a.id)}"><b>Proposed ${esc(state.me.crmName)} update — nothing has been written yet</b>
@@ -850,6 +934,7 @@ const ACCESS = { approved: '<span class="badge b-good">✓ Access approved</span
 async function renderIntegrations() {
   const page = shell('integrations', 'Integrations', 'CRM and carrier connections, what each provides, and sync health');
   const d = await api('GET', '/integrations');
+  const mbx = d.canManage ? await api('GET', '/integrations/mailbox').catch(() => null) : null;
   const lastCrm = d.crm.lastSync;
   const manual = d.carriers.filter((c) => c.integrationType === 'manual_entry'), connected = d.carriers.filter((c) => c.integrationType !== 'manual_entry');
   page.innerHTML = `
@@ -857,6 +942,7 @@ async function renderIntegrations() {
     <div class="kv"><div>Last sync</div><div>${lastCrm ? `${fmtDate(lastCrm.finished_at)} — ${esc(lastCrm.status)} ${lastCrm.stats_json ? '<span class="muted small">· ' + esc(Object.entries(JSON.parse(lastCrm.stats_json)).filter(([, v]) => typeof v === 'number').map(([k, v]) => `${v} ${k.replace(/([A-Z])/g, ' $1').toLowerCase()}`).join(' · ')) + '</span>' : ''}` : 'Never'}</div>
     <div>Write policy</div><div>Only mapped fields (stage, policy number, dates, carrier status) can be written; every write is permission-checked, confirmed by read-back and logged with the old value.</div></div></div>
   ${d.canManage && d.crm.connection ? crmConnectionCard(d.crm.connection) : ''}
+  ${mbx ? mailboxCard(mbx) : ''}
   ${manual.length ? `<div class="card"><h2>Carriers <span class="hint">contracted through Family First Life (IMO) · no API or data feed — a CSR checks each carrier's agent portal and records what it shows</span>${can('carrier.enter') ? '<span class="right"><a class="btn sm primary" href="#/checkins">Portal check-ins</a></span>' : ''}</h2>
     ${table([{ key: 'name', label: 'Carrier' }, { key: 'policies', label: 'Policies', num: 1 },
       { key: 'dueForCheck', label: `Due for check (${state.me.portalCheckDays}+ days)`, num: 1, render: (c) => (c.dueForCheck ? `<span class="badge b-warn">! ${c.dueForCheck}</span>` : '<span class="badge b-good">✓ 0</span>') },
@@ -901,8 +987,47 @@ async function renderIntegrations() {
     run(() => api('PUT', `/integrations/secrets/${encodeURIComponent(b.dataset.rotate)}`, { value: v }), () => 'Credential rotated');
   }));
   wireCrmConnection(page);
+  wireMailbox(page);
 }
 
+function mailboxCard(m) {
+  const dis = m.editable ? '' : 'disabled';
+  const lc = m.lastCheck;
+  return `<div class="card" id="mbx"><h2>Carrier email tracking <span class="hint">carrier status emails are read automatically · <a href="#/emails">Carrier Emails</a></span><span class="right">${m.host && m.hasPassword ? `<span class="badge ${m.enabled ? 'b-good' : 'b-muted'}">${m.enabled ? '✓ Checking every ' + m.everyMinutes + ' min' : 'Paused'}</span>` : '<span class="badge b-muted">Not connected</span>'}</span></h2>
+    <p class="small" style="margin-top:0">Use a mailbox just for this (for example a new Gmail account). Set up a rule in your work email that forwards carrier emails to it. The app checks it, records clear updates on the policy, and sends anything uncertain or adverse to Carrier Emails for a person to confirm.</p>
+    ${m.editable ? '' : '<p class="small"><b>Turned off on the demo.</b> Anyone with the demo link can sign in here, so never connect a real mailbox on the demo. Try it with Paste or Upload on the Carrier Emails page.</p>'}
+    <div class="crmform">
+      <label>Mail server<input id="mbHost" value="${esc(m.host || 'imap.gmail.com')}" ${dis}></label>
+      <label>Port<input id="mbPort" value="${esc(m.port || 993)}" ${dis}></label>
+      <label>Mailbox address (sign-in)<input id="mbUser" type="email" value="${esc(m.user)}" placeholder="carrier-updates@…" ${dis} autocomplete="off"></label>
+      <label>App password <span class="muted small">${m.hasPassword ? '(saved — leave blank to keep it)' : ''}</span><input id="mbPw" type="password" placeholder="${m.hasPassword ? '•••••••• saved' : 'App password from the email provider'}" ${dis} autocomplete="new-password"></label>
+      <label>Folder<input id="mbFolder" value="${esc(m.folder || 'INBOX')}" ${dis}></label>
+      <label>Check every (minutes)<input id="mbEvery" value="${esc(m.everyMinutes || 10)}" ${dis}></label>
+      <label class="chk"><input type="checkbox" id="mbOn" ${m.enabled || !m.host ? 'checked' : ''} ${dis}>Check automatically</label>
+    </div>
+    ${lc ? `<div class="kv small" style="margin-top:8px"><div>Last check</div><div><span class="badge ${lc.ok ? 'b-good' : 'b-crit'}">${lc.ok ? '✓' : '✗'}</span> ${esc(lc.message || '')} <span class="muted">· ${fmtDate(lc.at)}</span></div></div>` : ''}
+    <div class="filters" style="margin-top:10px">${m.editable ? '<button class="btn primary sm" id="mbSave">Save</button>' : ''}${m.host && m.hasPassword ? '<button class="btn sm" id="mbCheckNow">Check now</button>' : ''}<span id="mbMsg" class="small"></span></div>
+    <details style="margin-top:10px"><summary class="small">Carrier sender addresses (how an email is matched to a carrier)</summary>
+      <p class="small muted">The email domains each carrier sends from. Starting values are our best guess: check them against a real email from each carrier and correct them here.</p>
+      ${table([{ key: 'name', label: 'Carrier' }, { key: 'domains', label: 'Sender domains', render: (c) => `<input data-dom="${esc(c.id)}" value="${esc(c.domains.join(', '))}" style="width:100%">` },
+        { key: 'id', label: '', render: (c) => `<button class="btn sm" data-domsave="${esc(c.id)}">Save</button>` }], m.domains)}
+    </details>
+  </div>`;
+}
+function wireMailbox(page) {
+  const box = page.querySelector('#mbx'); if (!box) return;
+  const msg = (t) => { box.querySelector('#mbMsg').textContent = t; };
+  box.querySelector('#mbSave')?.addEventListener('click', async () => {
+    const v = (id) => box.querySelector(id).value;
+    msg('Saving…');
+    try { await api('PUT', '/integrations/mailbox', { host: v('#mbHost'), port: v('#mbPort'), user: v('#mbUser'), password: v('#mbPw') || null, folder: v('#mbFolder'), everyMinutes: v('#mbEvery'), enabled: box.querySelector('#mbOn').checked }); toast('Mailbox saved'); renderIntegrations(); }
+    catch (e) { msg(e.message); }
+  });
+  box.querySelector('#mbCheckNow')?.addEventListener('click', async () => { msg('Checking…'); try { const r = await api('POST', '/integrations/mailbox/check'); toast(r.ok ? 'Mailbox checked' : 'Check failed'); renderIntegrations(); } catch (e) { msg(e.message); } });
+  box.querySelectorAll('[data-domsave]').forEach((b) => b.addEventListener('click', async () => {
+    try { await api('PUT', `/integrations/carriers/${b.dataset.domsave}/email-domains`, { domains: box.querySelector(`[data-dom="${b.dataset.domsave}"]`).value }); toast('Saved'); } catch (e) { toast(e.message); }
+  }));
+}
 const CRM_MODE = {
   sandbox: ['b-info', 'Demo stand-in', 'The demo reads made-up records from a PolicyTek stand-in. Nothing here touches your real PolicyTek.'],
   not_connected: ['b-muted', 'Not connected', 'Enter the API address and key from PolicyTek, then test the connection.'],
@@ -1049,7 +1174,7 @@ function route() {
   const [path, qs] = (location.hash.slice(2) || 'dashboard').split('?');
   const params = new URLSearchParams(qs || '');
   const [view, id] = path.split('/');
-  const R = { dashboard: renderDashboard, assistant: renderAssistant, policies: renderPolicies, attention: renderAttention, discrepancies: renderDiscrepancies, checkins: renderCheckins, notifications: renderNotifications, integrations: renderIntegrations, admin: renderAdmin };
+  const R = { dashboard: renderDashboard, assistant: renderAssistant, policies: renderPolicies, attention: renderAttention, discrepancies: renderDiscrepancies, checkins: renderCheckins, emails: renderEmails, notifications: renderNotifications, integrations: renderIntegrations, admin: renderAdmin };
   if (view === 'policy' && id) return renderPolicy(decodeURIComponent(id), { enter: params.get('enter') === '1' }).catch(fail);
   (R[view] || renderDashboard)(params).catch(fail);
   window.scrollTo(0, 0);

@@ -398,3 +398,26 @@ CREATE TABLE IF NOT EXISTS user_invites (
   expires_at  TEXT NOT NULL,
   used_at     TEXT
 );
+
+-- Carrier status emails (forwarded to the tracking mailbox, or pasted/uploaded by staff).
+-- The email text is stored encrypted. Each email is applied automatically only when the
+-- carrier, the policy and one clear status are all certain; otherwise it waits for review.
+CREATE TABLE IF NOT EXISTS carrier_emails (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  message_key  TEXT NOT NULL UNIQUE,            -- Message-ID, or a hash of the content
+  received_at  TEXT NOT NULL,
+  intake       TEXT NOT NULL,                   -- mailbox | upload | paste | sample
+  from_enc     TEXT,
+  subject_enc  TEXT,
+  body_enc     TEXT NOT NULL,
+  carrier_id   TEXT REFERENCES carriers(id),
+  policy_id    TEXT REFERENCES policies(id),
+  detected_json TEXT NOT NULL,                  -- what the reader found, with the carrier's own words
+  outcome      TEXT NOT NULL CHECK (outcome IN ('applied','needs_review','confirmed','dismissed','no_update')),
+  review_reason TEXT,
+  decided_by   TEXT REFERENCES users(id),
+  decided_at   TEXT,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_carrier_emails_outcome ON carrier_emails(outcome, received_at);
+CREATE INDEX IF NOT EXISTS idx_carrier_emails_policy ON carrier_emails(policy_id);

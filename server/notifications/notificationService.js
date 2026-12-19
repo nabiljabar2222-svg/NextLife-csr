@@ -22,15 +22,17 @@ export const EVENT_TYPES = {
   sync_failure:      { label: 'Carrier or CRM sync failure' },
   premium_behind:    { label: 'Premium past due / in grace period' },
   access_request:    { label: 'Someone requested access' },
+  email_review:      { label: 'Carrier email needs review' },
+  quiet_cases:       { label: 'Cases due for a carrier check (daily list)' },
 };
 
 // Defaults when a user has not set preferences. own = policies the user writes.
 const DEFAULTS = {
-  agent:         { in_app: Object.keys(EVENT_TYPES).filter((e) => !['sync_failure', 'review_needed', 'discrepancy', 'access_request'].includes(e)), email: ['declined', 'new_requirement', 'unpaid_threshold'], sms: [] },
+  agent:         { in_app: Object.keys(EVENT_TYPES).filter((e) => !['sync_failure', 'review_needed', 'discrepancy', 'access_request', 'email_review', 'quiet_cases'].includes(e)), email: ['declined', 'new_requirement', 'unpaid_threshold'], sms: [] },
   sales_manager: { in_app: ['premium_behind', 'declined', 'canceled', 'pending_threshold', 'unpaid_threshold', 'issued', 'paid'], email: ['declined', 'canceled'], sms: [] },
   owner:         { in_app: ['declined', 'canceled', 'unpaid_threshold', 'premium_behind', 'discrepancy', 'sync_failure', 'paid', 'access_request'], email: ['sync_failure', 'access_request'], sms: [] },
-  admin:         { in_app: ['discrepancy', 'sync_failure', 'review_needed', 'access_request'], email: ['sync_failure', 'access_request'], sms: [] },
-  csr:           { in_app: ['premium_behind', 'new_requirement', 'discrepancy', 'pending_threshold', 'unpaid_threshold', 'review_needed', 'declined'], email: [], sms: [] },
+  admin:         { in_app: ['discrepancy', 'sync_failure', 'review_needed', 'access_request', 'email_review'], email: ['sync_failure', 'access_request'], sms: [] },
+  csr:           { in_app: ['premium_behind', 'new_requirement', 'discrepancy', 'pending_threshold', 'unpaid_threshold', 'review_needed', 'declined', 'email_review', 'quiet_cases'], email: ['quiet_cases'], sms: [] },
 };
 
 export function prefsFor(user) {
