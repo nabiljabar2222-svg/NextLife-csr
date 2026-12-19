@@ -7,7 +7,9 @@ import { openDb } from './db/index.js';
 import { sessionMiddleware, csrfGuard } from './auth/auth.js';
 import { apiRouter } from './routes/api.js';
 import { startScheduler, thresholdAlerts } from './scheduler.js';
+import { setAsideDemoData } from './setup/demoGuard.js';
 
+setAsideDemoData();
 openDb();
 const app = express();
 app.disable('x-powered-by');
