@@ -1,0 +1,30 @@
+# Render Blueprint: the LIVE site (your real agency, no sample data).
+# Create it in Render with New + > Blueprint, pick this repository, and set
+# Blueprint Path to render.live.yaml. Render asks for OWNER_EMAIL and OWNER_NAME,
+# and generates APP_MASTER_KEY itself: copy that value into your password manager.
+# Starter is a paid plan (about $7 a month); the free plan cannot keep data.
+services:
+  - type: web
+    name: nextlife-csr-live
+    runtime: docker
+    plan: starter
+    healthCheckPath: /
+    disk:
+      name: data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "false"
+      - key: SECURE_COOKIES
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: APP_MASTER_KEY
+        generateValue: true
+      - key: OWNER_EMAIL
+        sync: false
+      - key: OWNER_NAME
+        sync: false

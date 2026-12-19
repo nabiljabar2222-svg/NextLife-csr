@@ -111,32 +111,24 @@ This is a **second, separate** Render service. The demo stays as it is. The live
 > it, including Render (hosting) and any AI provider. Where health information is involved, that
 > includes a BAA. Until then, use the live setup only to connect and test PolicyTek.
 
-1. In Render, click **New +**, then **Web Service**, and pick the same `NextLife-csr` repository.
-2. Fill in the settings:
-   - **Name:** `agency-csr-live`
-   - **Language:** **Docker**
-   - **Instance Type:** **Starter**, a paid plan (about $7 a month). The free plan can't keep data.
-3. Open **Advanced**, click **Add Disk**, and set:
-   - **Mount Path:** `/app/data`
-   - **Size:** `1` GB
+The file `render.live.yaml` in your repository already holds every setting the live site needs
+(paid Starter plan, a 1 GB disk for your data, live mode, security settings).
 
-   This is where the database and documents are kept between restarts.
-4. Under **Environment Variables**, add these:
-
-   | Name | Value |
-   |---|---|
-   | `NODE_ENV` | `production` |
-   | `DEMO_MODE` | `false` |
-   | `SECURE_COOKIES` | `true` |
-   | `TRUST_PROXY` | `true` |
-   | `OWNER_EMAIL` | your email address. This becomes the owner account. |
-   | `OWNER_NAME` | your name |
-   | `APP_MASTER_KEY` | click **Generate** next to the value box |
-
-   **Save `APP_MASTER_KEY` in your password manager.** It encrypts your client data and stored
-   keys. If it is lost or changed, that data can't be read again.
-5. Click **Create Web Service** and wait for the build, about 3 to 6 minutes.
-6. Open **Logs** and find the block that starts with **`[setup] Owner account ready`**. Copy the
+0. If you made a live service by hand before, delete it first so you don't pay for two: open it,
+   then **Settings › Delete Web Service**. Leave the demo alone.
+1. In Render, click **New +**, then **Blueprint**.
+2. Pick the **NextLife-csr** repository.
+3. In **Blueprint Path**, type `render.live.yaml`. Give the Blueprint a name, such as
+   `NextLife live`.
+4. Render shows one service, **nextlife-csr-live**, and asks for two values:
+   - **OWNER_EMAIL**: your email address. This becomes the owner account.
+   - **OWNER_NAME**: your name.
+5. Click **Deploy Blueprint** and wait for the build, about 3 to 6 minutes.
+   - Render creates `APP_MASTER_KEY` itself. Open the service's **Environment** page, copy that
+     value, and **save it in your password manager**. It encrypts your client data and stored keys.
+     If it is lost or changed, that data can't be read again.
+6. Open the service's **Logs**. The line **`AI CSR listening on …`** must **not** end with
+   `[DEMO MODE]`. Then find the block that starts with **`[setup] Owner account ready`**. Copy the
    link under it and open it in your browser.
    - The link works once and expires after 72 hours.
    - If it expired before you used it, click **Manual Deploy** → **Restart service**. A new link
