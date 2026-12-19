@@ -76,3 +76,45 @@ test('TOTP matches RFC 6238 behaviour', () => {
   assert.ok(C.verifyTotp(s, code));
   assert.ok(!C.verifyTotp(s, code === '000000' ? '111111' : '000000'));
 });
+
+test('carrier email wording: negations, several forward steps, adverse outcomes', async () => {
+  const { openDb } = await import('../server/db/index.js'); openDb();
+  const { readEmail, decide } = await import('../server/email/reader.js');
+  const pend = { std_status: 'PENDING_UW', premium_status: null };
+  const d = (text) => decide(readEmail({ from: '', subject: '', text }), pend);
+  assert.equal(d('The application has been approved as applied.').stdStatus, 'APPROVED');
+  assert.ok(d('The application has not been approved yet.').none, 'a negation is not an approval');
+  assert.equal(d('Your application was approved. The policy has been issued and mailed.').stdStatus, 'ISSUED', 'approved and issued = issued');
+  const decl = d('After review we are unable to offer coverage on this application.');
+  assert.equal(decl.stdStatus, 'DECLINED'); assert.match(decl.review, /Adverse/);
+  assert.ok(d('The case is under review. We have closed the application as incomplete.').review, 'a withdrawal is held for a person');
+  const req = d('We need the signed HIPAA authorization form before underwriting can continue.');
+  assert.equal(req.stdStatus, 'REQUIREMENTS_NEEDED'); assert.match(req.actionRequired, /HIPAA/);
+  const back = decide(readEmail({ from: '', subject: '', text: 'We have received your application.' }), { std_status: 'APPROVED' });
+  assert.match(back.review, /earlier stage/);
+  const pay = decide(readEmail({ from: '', subject: '', text: 'The bank draft was returned for insufficient funds.' }), { std_status: 'PAID_IN_FORCE', premium_status: 'current' });
+  assert.equal(pay.premiumStatus, 'past_due'); assert.ok(!pay.review);
+});
+
+test('carrier report statuses translate to standard statuses, unknown ones are left for a person', async () => {
+  const { guessStatus } = await import('../server/reports/reportImport.js');
+  const g = (s) => guessStatus(s)?.std ?? null;
+  assert.equal(g('Inforce'), 'PAID_IN_FORCE');
+  assert.equal(g('Issued - Pending Delivery'), 'ISSUED_NOT_PAID');
+  assert.equal(g('Issued'), 'ISSUED');
+  assert.equal(g('Approved - Pending Issue'), 'APPROVED');
+  assert.equal(g('Pending - Requirements Outstanding'), 'REQUIREMENTS_NEEDED');
+  assert.equal(g('Underwriting Review'), 'PENDING_UW');
+  assert.equal(g('Not Taken'), 'NOT_TAKEN');
+  assert.equal(g('Lapsed'), 'CANCELED'); assert.equal(guessStatus('Lapsed').premiumStatus, 'lapsed');
+  assert.equal(g('Suspended - Home Office Hold'), null);
+});
+
+test('daily to-do list counts work waiting and runs once a day', async () => {
+  const { run } = await import('../server/db/index.js');
+  const { dailyDigest } = await import('../server/scheduler.js');
+  run(`INSERT INTO carrier_emails(message_key,received_at,intake,body_enc,detected_json,outcome) VALUES('k1',datetime('now'),'paste','x','{}','needs_review')`);
+  const r = dailyDigest({ force: true });
+  assert.equal(r.emails, 1);
+  assert.equal(dailyDigest(), null, 'already sent today');
+});

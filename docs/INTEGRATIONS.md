@@ -29,6 +29,17 @@ staff check each carrier's agent portal. The app is built around that workflow:
 | Provenance | Every field entered is labeled “*Carrier* portal · entered by *name*” with the check-in time. Blank fields are left alone, never wiped. Each check-in is in the audit log. |
 | Permissions | Owner, Administrator, Sales Manager and CSR can record check-ins (`carrier.enter`). Agents cannot. |
 
+Two faster ways in, both through the same `ingestPortalEntry()` pipeline (`via` = `email` or `report`):
+
+| Piece | What it does |
+|---|---|
+| **Carrier email tracking** (`server/email/`) | Reads a forwarding mailbox over IMAP (app password in the vault, key `email.imap_password`), or pasted / `.eml` emails. Matches the carrier by sender domain (editable per carrier, `settings_json.emailDomains`) and the policy by number. Clear forward steps are applied and labeled "*Carrier* email — read automatically"; adverse, backward, unclear or unmatched emails go to **Carrier Emails** for a person to confirm. Negations ("has not been approved") are not read as a status. |
+| **Carrier report upload** (`server/reports/reportImport.js`) | CSV or .xlsx from a carrier portal. Finds the header row, guesses columns and status words, and previews each row (will update / no change / closes the case / earlier stage / not recognized / no match) before anything is written. Remembers `reportMapping` and `reportStatusMap` per carrier. The file is stored encrypted as a document. |
+| **Daily to-do list** (`scheduler.js` `dailyDigest`) | One message a day at `digest_hour_utc`: counts of cases due for a check, emails waiting, clients behind on premium, open requirements. No client details. |
+
+The sender domains and the status wording are starting guesses. They need checking against real
+emails and reports from each carrier.
+
 No carrier portal credentials are stored or used by the app. Staff sign in to the portals
 themselves. Automating a portal (screen scraping) is not built and should only happen where the
 carrier's terms explicitly allow it.

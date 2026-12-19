@@ -16,6 +16,7 @@ import { connectionInfo, saveConnection, testConnection, crmMode } from '../crm/
 import { parseRaw, parsePasted, processEmail, confirmEmail, dismissEmail, listEmails, getEmailBody, emailCounts } from '../email/intake.js';
 import { mailboxInfo, saveMailbox, checkMailbox } from '../email/mailbox.js';
 import { carrierDomains } from '../email/reader.js';
+import { previewReport, repreviewReport, applyReport, sampleReport } from '../reports/reportImport.js';
 import { prefsFor, savePrefs, EVENT_TYPES, unreadCount } from '../notifications/notificationService.js';
 import { storeDocument, readDocument, documentsForPolicy } from '../documents.js';
 import { STATUS_LABEL, GROUPS, isStatus } from '../normalization/statuses.js';
@@ -169,6 +170,27 @@ export function apiRouter() {
       details: { carrier: d.carrierCode, fields: Object.keys(entry), stdStatus: entry.stdStatus, statusRaw: entry.statusRaw } });
     res.json({ ok: true, stats });
   }));
+  // ------------------------------------------------------------ carrier report uploads
+  r.post('/reports/preview', requirePerm('carrier.enter'), express.raw({ type: '*/*', limit: '10mb' }), wrap(async (req, res) => {
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Choose the report file.' });
+    const out = await previewReport({ carrierId: String(req.headers['x-carrier-id'] || ''), buffer: req.body, filename: String(req.headers['x-filename'] || 'report.csv').slice(0, 200) }, req.user);
+    return out.error ? res.status(out.status).json({ error: out.error }) : res.json(out);
+  }));
+  r.post('/reports/:token/preview', requirePerm('carrier.enter'), (req, res) => {
+    const out = repreviewReport(req.params.token, req.body || {}, req.user);
+    return out.error ? res.status(out.status).json({ error: out.error }) : res.json(out);
+  });
+  r.post('/reports/:token/apply', requirePerm('carrier.enter'), wrap(async (req, res) => {
+    const out = await applyReport(req.params.token, req.body || {}, req.user);
+    return out.error ? res.status(out.status).json({ error: out.error }) : res.json(out);
+  }));
+  r.get('/reports/sample/:carrierId', requirePerm('carrier.enter'), (req, res) => {
+    if (!config.demoMode || !getCarrier(req.params.carrierId)) return res.status(404).json({ error: 'Not found' });
+    const { filename, csv } = sampleReport(req.params.carrierId);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.type('text/csv').send(csv);
+  });
+
   // ------------------------------------------------------------ carrier emails
   r.get('/emails', requirePerm('carrier.enter'), (req, res) => {
     const outcome = ['needs_review', 'applied', 'confirmed', 'dismissed', 'no_update'].includes(req.query.outcome) ? req.query.outcome : null;
@@ -419,6 +441,7 @@ export function apiRouter() {
       if (!(k in DEFAULT_SETTINGS)) continue;
       const n = parseInt(v, 10);
       if (!Number.isFinite(n) || n < 1 || n > 10000) return res.status(400).json({ error: `${k} must be 1-10000` });
+      if (k === 'digest_hour_utc' && n > 23) return res.status(400).json({ error: 'The hour must be 1 to 23 (UTC).' });
       changed[k] = [getSetting(k), String(n)];
       setSetting(k, n);
     }

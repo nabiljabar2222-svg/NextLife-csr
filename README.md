@@ -113,6 +113,8 @@ credential vault and are set or rotated from Integrations → Credential vault.
 | Policy record | Standardized status beside the carrier's original wording; official carrier decision, carrier requirements, AI interpretation and suggested next step shown as separate labeled blocks; every field with source and last-updated time; CRM-vs-carrier differences; CRM change history with old values; documents; status history; payments; commissions; “Open in CRM” |
 | Needs Attention | Declined, postponed, withdrawn, requirements (APS, medical records, signatures, financials, premium), stalled, unpaid, rated |
 | CRM vs Carrier | Review queue of every difference; propose a verified CRM update or resolve with a required note |
+| Carrier Emails | Carrier status emails, read from a forwarding mailbox (or pasted / uploaded as .eml). Clear forward steps are recorded automatically; adverse, backward or unclear ones wait for a person to confirm |
+| Carrier Reports | Upload a carrier's pending or in-force report (CSV or Excel); preview every change, then update all matching cases at once. Column and status choices are remembered per carrier |
 | Notifications | In-app inbox; per-user, per-event choice of in-app / email / SMS |
 | Integrations | CRM and carrier status, what each carrier provides, sync/upload, unmatched records, sync history, credential vault |
 | Administration | Users, roles and grants, MFA reset, tamper-evident audit log with integrity check, active sessions, thresholds and retention |

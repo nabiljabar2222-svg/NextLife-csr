@@ -192,3 +192,79 @@ in there.
 
 **Changing the key later.** Paste the new key in the same card and click **Save**. Leaving the key
 box blank keeps the saved one. Each save and test is recorded in the audit log, without the key.
+
+## Part 6: Track carrier emails automatically
+
+Carriers email you when a case moves: approved, issued, requirements needed, declined, premium
+past due. The app can read those emails and update the policy for you.
+
+**How it works**
+
+| The email says… | What the app does |
+|---|---|
+| A clear step forward (submitted, in underwriting, approved, issued, in force) for a policy it can match | Records it on the policy, labeled "*Carrier* email — read automatically", with the email saved beside it. |
+| Something adverse (declined, withdrawn, not taken, canceled, lapsed), a step backward, or anything unclear | Puts it on the **Carrier Emails** page. A CSR reads it and clicks **Confirm** or **Dismiss**. Nothing changes until then. |
+| A policy number the app doesn't know | Goes to **Carrier Emails**, with a suggested client when the name matches. |
+| No status at all (newsletters, rate updates) | Kept as "no update" and ignored. |
+
+The app never guesses an underwriting reason. It records the carrier's own words.
+
+**Set it up (about 10 minutes)**
+
+1. **Make a mailbox just for this.** A new Gmail account works well, for example
+   `youragency.carriermail@gmail.com`. Don't use your own inbox: the app reads every new email in it.
+2. **Turn on 2-Step Verification** for that Gmail account (Google Account › Security). Google only
+   offers app passwords once it's on.
+3. **Create an app password.** Google Account › Security › App passwords. Name it "AI CSR".
+   Google shows a 16-letter password. Keep that page open.
+4. **Forward carrier emails to it.** In the email account where carrier emails arrive today, make a
+   rule: emails *from* the carrier addresses (Aetna, Americo, Fidelity Life, Corebridge, Ethos,
+   Transamerica, Mutual of Omaha, Aflac, and FFL if it sends case updates) are forwarded to the new
+   Gmail address. Keep a copy in your inbox.
+5. **Connect it in the app.** Sign in as the owner. Go to **Integrations › Carrier email tracking**:
+   - Mail server: `imap.gmail.com`, Port: `993`
+   - Mailbox address: the new Gmail address
+   - App password: the 16 letters from step 3 (spaces are fine)
+   - Tick **Check automatically** and click **Save**, then **Check now**.
+
+   The password goes into the app's encrypted vault. Never paste it into a chat or an email.
+6. **Check the carrier sender addresses.** On the same page, the table **Carrier sender addresses**
+   lists the email domains each carrier sends from. The starting values are best guesses. When a
+   real email from a carrier arrives, compare its sender domain (the part after @) and correct the
+   row if needed.
+
+From then on the app checks the mailbox every few minutes. Open **Carrier Emails** (the badge
+shows how many are waiting) once or twice a day to confirm or dismiss what it wasn't sure about.
+
+**Without a mailbox.** On the Carrier Emails page you can also paste an email's text, or upload an
+`.eml` file saved from your email program. The demo only allows this, never a real mailbox.
+
+## Part 7: Upload a carrier's case report
+
+Most carrier portals can download a list of your pending and recent cases (often called "pending
+business", "case status" or "new business" report) as a spreadsheet. Uploading it updates every case
+at once instead of checking them one by one.
+
+1. Download the report from the carrier's portal as **CSV** or **Excel (.xlsx)**.
+2. In the app, open **Carrier Reports**, choose the carrier, choose the file, and click **Preview**.
+3. Check the preview. Nothing has changed yet. The app shows, for each row:
+   - **Will update**: the case will change. **No change**: already up to date.
+   - **Closes the case**: a decline, withdrawal or similar. Read it before you apply.
+   - **Earlier stage**: the report shows an earlier step than the app has. It's left alone.
+   - **Status not recognized**: see step 4.
+   - **No matching policy**: no policy in the app has that number.
+4. If the app picked the wrong column, fix it under **Columns**. If the report uses a status word
+   the app doesn't know, choose its meaning under **Statuses the app doesn't recognize**. Click
+   **Update preview**.
+5. Click **Update *N* cases**. Each updated case is labeled "*Carrier* report — uploaded by *you*", and the
+   file is stored, encrypted, with the policy history.
+
+The app remembers your column and status choices per carrier, so next time it's Preview, Apply.
+
+## Part 8: The daily to-do list
+
+Once a day (13:00 UTC by default, 8 AM Eastern) the app sends each CSR one message: cases due for a portal check, carrier emails waiting, clients behind on premium, and open
+requirements. It arrives in the app's Notifications, and by email too once outgoing email is set
+up (`SMTP_URL`). The message has counts only, no client details. Change the hour under
+**Administration › Thresholds & retention** ("Send the daily to-do list at"). Anyone can turn it
+on or off for themselves under Notifications › preferences ("Cases due for a carrier check").

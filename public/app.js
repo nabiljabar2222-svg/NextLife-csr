@@ -199,7 +199,7 @@ async function renderSetup(token) {
 // ------------------------------------------------------------------ shell
 const NAV = [
   ['dashboard', '▦', 'Dashboard'], ['assistant', '✦', 'AI Assistant'], ['policies', '☰', 'Policies & Apps'],
-  ['attention', '⚑', 'Needs Attention'], ['checkins', '✎', 'Portal Check-ins', 'carrier.enter'], ['emails', '✉', 'Carrier Emails', 'carrier.enter'], ['discrepancies', '⇄', 'CRM vs Carrier'], ['notifications', '🔔', 'Notifications'],
+  ['attention', '⚑', 'Needs Attention'], ['checkins', '✎', 'Portal Check-ins', 'carrier.enter'], ['emails', '✉', 'Carrier Emails', 'carrier.enter'], ['reports', '⇪', 'Carrier Reports', 'carrier.enter'], ['discrepancies', '⇄', 'CRM vs Carrier'], ['notifications', '🔔', 'Notifications'],
 ];
 function shell(active, title, sub = '', right = '') {
   const m = state.me;
@@ -648,12 +648,75 @@ async function renderCheckins() {
     { key: 'openRequirements', label: 'Open reqs', num: 1, render: (r) => (r.openRequirements ? `<span class="badge b-warn">! ${r.openRequirements}</span>` : '<span class="muted">0</span>') },
     { key: 'id', label: '', render: (r) => `<a class="btn sm primary" href="#/policy/${esc(r.id)}?enter=1">Record check-in</a>` },
   ];
-  page.innerHTML = `<div class="filters"><span class="muted small">${num(d.total)} case${d.total === 1 ? '' : 's'} across ${d.groups.length} carrier${d.groups.length === 1 ? '' : 's'} · grouped by carrier so you can work one portal at a time</span>
+  page.innerHTML = `<div class="alertbox info">Faster: if a carrier's portal offers a pending or in-force report, <a href="#/reports">upload it</a> to update all its cases at once. Carrier emails are read automatically on <a href="#/emails">Carrier Emails</a>.</div><div class="filters"><span class="muted small">${num(d.total)} case${d.total === 1 ? '' : 's'} across ${d.groups.length} carrier${d.groups.length === 1 ? '' : 's'} · grouped by carrier so you can work one portal at a time</span>
       <span class="right" style="margin-left:auto">${d.groups.map((g) => `<a class="btn sm" href="#ck-${esc(g.carrierCode)}" data-jump="${esc(g.carrierCode)}">${esc(g.carrier)} <b>${g.rows.length}</b></a>`).join(' ')}</span></div>
     ${d.groups.map((g) => `<div class="card" id="ck-${esc(g.carrierCode)}"><h2>${esc(g.carrier)} <span class="badge b-info">${g.rows.length} due</span><span class="hint">sign in to the ${esc(g.carrier)} agent portal with your own login</span></h2>
       ${table(cols, g.rows, { onRow: (r) => `#/policy/${r.id}?enter=1` })}</div>`).join('')}`;
   wireRows(page);
   page.querySelectorAll('[data-jump]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); $('#ck-' + a.dataset.jump).scrollIntoView({ behavior: 'smooth' }); }));
+}
+
+// ------------------------------------------------------------------ carrier report uploads
+const CHANGE = { update: ['info', 'Will update'], adverse: ['crit', 'Closes the case'], same: ['muted', 'No change'], backward: ['warn', 'Earlier stage'], unknown_status: ['warn', 'Status not recognized'], unmatched: ['muted', 'No matching policy'] };
+async function renderReports() {
+  const page = shell('reports', 'Carrier reports', 'Upload a pending or in-force report downloaded from a carrier\'s agent portal. Every matching case is updated at once, after you check the preview.');
+  const carriers = (state.me.carriers || []).filter((c) => c.manual);
+  page.innerHTML = `<div class="card"><h2>Upload a report</h2>
+    <div class="filters"><select id="repCarrier"><option value="">Carrier…</option>${carriers.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select>
+      <input type="file" id="repFile" accept=".csv,.xlsx"><button class="btn primary sm" id="repGo">Preview</button><span id="repMsg" class="small"></span></div>
+    <p class="small muted">In the carrier's agent portal, download the pending business (or in-force / book of business) report as Excel or CSV. The first time, check the columns and any status the app doesn't recognize; it remembers them for that carrier.${state.me.demoMode ? ' <b>Demo:</b> <a href="#" id="repSample">download a made-up sample report</a> for the chosen carrier.' : ''}</p></div>
+    <div id="repOut"></div>`;
+  const msg = (t) => { $('#repMsg').textContent = t; };
+  $('#repSample')?.addEventListener('click', (e) => { e.preventDefault(); const c = $('#repCarrier').value; if (!c) return msg('Choose the carrier first.'); location.href = `/api/reports/sample/${encodeURIComponent(c)}`; });
+  $('#repGo').addEventListener('click', async () => {
+    const c = $('#repCarrier').value, f = $('#repFile').files[0];
+    if (!c) return msg('Choose the carrier first.'); if (!f) return msg('Choose the report file.');
+    msg('Reading…');
+    try { const p = await api('POST', '/reports/preview', await f.arrayBuffer(), { raw: true, headers: { 'Content-Type': 'application/octet-stream', 'X-Carrier-Id': c, 'X-Filename': f.name } }); msg(''); showPreview(p); }
+    catch (e) { msg(e.message); }
+  });
+}
+function showPreview(p) {
+  const out = $('#repOut');
+  const st = Object.entries(state.me.statusLabels).filter(([k]) => k !== 'UNMAPPED');
+  const sm = { ...p.statusMap };
+  const n = (k) => p.counts[k] || 0;
+  out.innerHTML = `<div class="card"><h2>${esc(p.carrier)} · ${esc(p.filename || 'report')} <span class="hint">${p.rows.length} rows · nothing has changed yet</span></h2>
+    <div class="kpis k5">${[['Will update', n('update') + n('adverse')], ['No change', n('same')], ['Need a status', n('unknown_status')], ['Earlier stage (skipped)', n('backward')], ['No matching policy', n('unmatched')]]
+      .map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${num(v)}</div></div>`).join('')}</div>
+    <details ${p.remembered ? '' : 'open'}><summary class="small"><b>Columns</b> ${p.remembered ? '(remembered from last time)' : '— check these the first time'}</summary>
+      <div class="crmform" style="margin-top:8px">${Object.entries(p.fields).map(([k, l]) => `<label>${esc(l)}<select data-map="${k}"><option value="">— not in this report —</option>${p.headers.map((h) => `<option ${p.mapping[k] === h ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></label>`).join('')}</div></details>
+    ${p.unknownStatuses.length ? `<div class="alertbox warn" style="margin-top:10px"><b>Statuses the app doesn't recognize.</b> Choose what each means once; it's remembered for ${esc(p.carrier)}.
+      <div class="crmform" style="margin-top:8px">${p.unknownStatuses.map((u) => `<label>“${esc(u)}”<select data-sm="${esc(u.toLowerCase())}"><option value="">— choose —</option>${st.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></label>`).join('')}</div></div>` : ''}
+    <div class="filters" style="margin-top:10px"><button class="btn sm" id="repRe">Update preview</button><button class="btn primary sm" id="repApply">Update ${num(p.rows.filter((r) => r.include).length)} cases</button><span id="repMsg2" class="small"></span></div>
+    <div class="tbl-wrap">${table([
+      { key: 'include', label: '', render: (r) => (['update', 'adverse', 'backward'].includes(r.change) ? `<input type="checkbox" data-row="${r.rowNo}" ${r.include ? 'checked' : ''}>` : '') },
+      { key: 'ref', label: 'Policy / app #' }, { key: 'insured', label: 'Name in report', render: (r) => esc(r.insured || '—') },
+      { key: 'policy', label: 'Matched policy', render: (r) => (r.policy ? `<a href="#/policy/${esc(r.policy.id)}">${esc(r.policy.client)}</a>` : '<span class="muted">—</span>') },
+      { key: 'now', label: 'Status now', render: (r) => (r.policy ? badge(r.policy.status) : '') },
+      { key: 'rawStatus', label: 'Report says', render: (r) => `“${esc(r.rawStatus)}”${r.newStatus ? `<br>${badge(r.newStatus)}${r.guessed ? ' <span class="muted small">(read by the app)</span>' : ''}` : ''}${r.note ? `<br><span class="muted small">${esc(r.note)}</span>` : ''}${r.requirements ? `<br><span class="small">${esc(r.requirements)}</span>` : ''}` },
+      { key: 'change', label: 'Result', render: (r) => `<span class="badge b-${CHANGE[r.change][0]}">${CHANGE[r.change][1]}</span>` },
+    ], p.rows)}</div></div>`;
+  const msg = (t) => { $('#repMsg2').textContent = t; };
+  const current = () => {
+    const mapping = {}; out.querySelectorAll('[data-map]').forEach((s) => { if (s.value) mapping[s.dataset.map] = s.value; });
+    out.querySelectorAll('[data-sm]').forEach((s) => { if (s.value) sm[s.dataset.sm] = s.value; });
+    return { mapping, statusMap: sm };
+  };
+  $('#repRe').addEventListener('click', async () => { try { showPreview({ ...p, ...(await api('POST', `/reports/${p.token}/preview`, current())), remembered: p.remembered }); } catch (e) { msg(e.message); } });
+  $('#repApply').addEventListener('click', async () => {
+    const include = [...out.querySelectorAll('[data-row]:checked')].map((c) => Number(c.dataset.row));
+    if (!include.length) return msg('No rows selected.');
+    if (p.rows.some((r) => include.includes(r.rowNo) && r.change === 'adverse') && !confirm('Some selected rows close a case (declined, withdrawn, canceled…). Record them?')) return;
+    msg('Updating…');
+    try {
+      const r = await api('POST', `/reports/${p.token}/apply`, { ...current(), include });
+      out.innerHTML = `<div class="card"><h2>✓ ${esc(r.carrier)}: ${num(r.updated)} case${r.updated === 1 ? '' : 's'} updated</h2>
+        <p>${num(r.skipped)} row(s) left unchanged${r.failed ? `, <b>${r.failed} could not be recorded</b>: ${r.errors.map((e) => `row ${e.rowNo}: ${esc(e.error)}`).join('; ')}` : ''}. Each updated case shows “${esc(r.carrier)} report — uploaded by ${esc(state.me.user.name)}” as its source.</p>
+        ${r.unmatched.length ? `<p class="small"><b>No matching policy for ${r.unmatched.length} row(s)</b> — check whether these cases exist in ${esc(state.me.crmName)}: ${r.unmatched.map((u) => `${esc(u.ref)} (${esc(u.insured || '?')})`).join(', ')}</p>` : ''}</div>`;
+      toast('Report applied');
+    } catch (e) { msg(e.message); }
+  });
 }
 
 // ------------------------------------------------------------------ carrier emails
@@ -1159,7 +1222,7 @@ async function renderAdmin(params) {
       box.innerHTML = `<div class="card"><h2>Active sessions <span class="hint">idle timeout ${state.me.sessionIdleMinutes} min; absolute limit applies</span></h2>${table([{ key: 'name', label: 'User', render: (r) => esc(r.name || r.email || r.user_id) }, { key: 'role', label: 'Role' }, { key: 'created_at', label: 'Signed in', render: (r) => fmtDate(r.created_at) }, { key: 'last_seen', label: 'Last activity', render: (r) => ago(r.last_seen) }, { key: 'ip', label: 'IP' }, { key: 'user_agent', label: 'Device' }], rows)}</div>`;
     } else if (tab === 'settings') {
       const s = await api('GET', '/admin/settings');
-      const LBL = { portal_check_days: 'Re-check open cases in the carrier portal every (days)', pending_alert_days: 'Alert when pending more than (days)', unpaid_alert_days: 'Alert when issued but unpaid for (days)', stale_record_days: 'Flag records not updated for (days)', crm_sync_minutes: 'CRM sync interval (minutes)' };
+      const LBL = { portal_check_days: 'Re-check open cases in the carrier portal every (days)', pending_alert_days: 'Alert when pending more than (days)', unpaid_alert_days: 'Alert when issued but unpaid for (days)', stale_record_days: 'Flag records not updated for (days)', crm_sync_minutes: 'CRM sync interval (minutes)', digest_hour_utc: 'Send the daily to-do list at (hour, UTC; 13 = 8 AM Eastern)' };
       box.innerHTML = `<div class="card"><h2>Thresholds & data retention</h2><div class="kv">${Object.entries(s).filter(([k]) => /^\d+$/.test(String(s[k]))).map(([k, v]) => `<div><label for="set_${k}">${esc(LBL[k] || k.replace(/_/g, ' '))}</label></div><div><input type="number" min="1" id="set_${k}" data-set="${k}" value="${esc(v)}"></div>`).join('')}</div>
         <button class="btn primary" id="saveSet" style="margin-top:12px">Save</button><div class="muted small" style="margin-top:8px">Retention values govern automatic purging of old audit entries, sessions, notifications and conversations. Confirm them with your compliance counsel.</div></div>`;
       $('#saveSet').addEventListener('click', async () => { const body = {}; box.querySelectorAll('[data-set]').forEach((i) => { body[i.dataset.set] = i.value; }); try { await api('PUT', '/admin/settings', body); toast('Settings saved'); } catch (e) { toast(e.message); } });
@@ -1174,7 +1237,7 @@ function route() {
   const [path, qs] = (location.hash.slice(2) || 'dashboard').split('?');
   const params = new URLSearchParams(qs || '');
   const [view, id] = path.split('/');
-  const R = { dashboard: renderDashboard, assistant: renderAssistant, policies: renderPolicies, attention: renderAttention, discrepancies: renderDiscrepancies, checkins: renderCheckins, emails: renderEmails, notifications: renderNotifications, integrations: renderIntegrations, admin: renderAdmin };
+  const R = { dashboard: renderDashboard, assistant: renderAssistant, policies: renderPolicies, attention: renderAttention, discrepancies: renderDiscrepancies, checkins: renderCheckins, emails: renderEmails, reports: renderReports, notifications: renderNotifications, integrations: renderIntegrations, admin: renderAdmin };
   if (view === 'policy' && id) return renderPolicy(decodeURIComponent(id), { enter: params.get('enter') === '1' }).catch(fail);
   (R[view] || renderDashboard)(params).catch(fail);
   window.scrollTo(0, 0);

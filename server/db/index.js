@@ -77,6 +77,7 @@ export const DEFAULT_SETTINGS = {
   retention_notification_days: '180',
   portal_check_days: '3',         // open cases not checked in the carrier portal for this long are due
   crm_sync_minutes: '30',
+  digest_hour_utc: '13',          // daily to-do list for CSRs (13:00 UTC = 8 AM Eastern)
 };
 export function getSetting(key) {
   const r = get('SELECT value FROM settings WHERE key = ?', [key]);

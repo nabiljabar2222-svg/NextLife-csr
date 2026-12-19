@@ -1,5 +1,13 @@
 // Minimal RFC 4180 CSV parser (quoted fields, escaped quotes, CRLF).
 export function parseCsv(text) {
+  const rows = parseCsvRows(text);
+  if (!rows.length) return [];
+  const header = rows[0].map((h) => h.trim());
+  return rows.slice(1).map((r) => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? '').trim()])));
+}
+
+/** Rows as arrays of cell text (no header handling). */
+export function parseCsvRows(text) {
   const rows = [];
   let row = [], field = '', q = false;
   const s = String(text).replace(/^\uFEFF/, '');
@@ -20,9 +28,7 @@ export function parseCsv(text) {
   }
   row.push(field);
   if (row.some((c) => c !== '')) rows.push(row);
-  if (!rows.length) return [];
-  const header = rows[0].map((h) => h.trim());
-  return rows.slice(1).map((r) => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? '').trim()])));
+  return rows;
 }
 
 export function toCsv(rows, columns) {

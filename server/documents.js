@@ -12,7 +12,7 @@ import { scopeSql } from './auth/rbac.js';
 
 const DOC_DIR = path.join(DATA_DIR, 'documents');
 const MAX_BYTES = 10 * 1024 * 1024;
-const ALLOWED = /\.(pdf|txt|eml|csv|png|jpe?g|tiff?)$/i;
+const ALLOWED = /\.(pdf|txt|eml|csv|xlsx|png|jpe?g|tiff?)$/i;
 
 function extract(text) {
   const policyNumbers = all('SELECT id, policy_number, application_number FROM policies')

@@ -26,6 +26,7 @@ before(async () => {
 });
 after(() => server?.kill());
 
+const csrCookie = async (c) => c.cookie();
 function client() {
   let cookie = '';
   const call = async (method, p, body, headers = { 'X-Requested-With': 'agency-csr' }) => {
@@ -33,6 +34,7 @@ function client() {
     const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
     return { status: r.status, body: await r.json().catch(() => null) };
   };
+  call.cookie = () => cookie;
   call.login = async (email) => {
     const l = await call('POST', '/api/auth/login', { email, password: PASSWORD });
     assert.equal(l.status, 200); assert.equal(l.body.mfaRequired, true);
@@ -225,8 +227,10 @@ test('payment status is shown per policy and can be filtered, never assumed', as
   assert.ok(unpaid.every((r) => r.paymentKey === 'first_not_received'));
   const pending = (await c('GET', '/api/policies?group=pending&limit=50')).body.rows;
   assert.ok(pending.every((r) => r.paymentKey !== 'current'), 'pending applications are never shown as paid');
-  const d = (await c('GET', `/api/policies/${behind.rows[0].id}`)).body;
-  assert.match(d.payment.label, /paid to \d{4}-\d{2}-\d{2}/);
+  // A carrier email can report "past due" without a paid-to date, so look for a portal-entered one.
+  const details = await Promise.all(behind.rows.map(async (r) => (await c('GET', `/api/policies/${r.id}`)).body));
+  const d = details.find((x) => /paid to \d{4}-\d{2}-\d{2}/.test(x.payment.label));
+  assert.ok(d, 'a behind policy shows its paid-to date');
   assert.match(d.fields.find((f) => f.key === 'premium_status').source, /portal — entered by|email — (read automatically|confirmed by)/);
 });
 
@@ -279,4 +283,28 @@ test('carrier emails: agents cannot see the inbox; the demo refuses a real mailb
   const o = await client().login('owner@demo-agency.test');
   const r = await o('PUT', '/api/integrations/mailbox', { host: 'imap.gmail.com', port: 993, user: 'x@gmail.com', password: 'abcd efgh ijkl mnop' });
   assert.equal(r.status, 403);
+});
+
+test('carrier report upload: preview changes nothing, apply updates matched cases, mapping is remembered', async () => {
+  const csr = await client().login('csr@demo-agency.test');
+  const r = await fetch(`${BASE}/api/reports/sample/CAR-AET`, { headers: { cookie: (await csrCookie(csr)) } });
+  const csv = await r.text();
+  assert.match(csv, /Policy Number,Insured Name,Case Status/);
+  const up = async () => (await fetch(`${BASE}/api/reports/preview`, { method: 'POST', body: csv, headers: { cookie: await csrCookie(csr), 'X-Requested-With': 'agency-csr', 'Content-Type': 'text/csv', 'X-Carrier-Id': 'CAR-AET', 'X-Filename': 'aetna.csv' } })).json();
+  const p = await up();
+  assert.ok(p.token); assert.equal(p.mapping.policyNumber, 'Policy Number'); assert.equal(p.counts.unmatched, 1);
+  const target = p.rows.find((x) => x.change === 'update');
+  const before = (await csr('GET', `/api/policies/${target.policy.id}`)).body.status.std;
+  assert.equal(before, target.policy.status, 'preview alone changes nothing');
+  const statusMap = Object.fromEntries(p.unknownStatuses.map((u) => [u.toLowerCase(), 'PENDING_UW']));
+  const a = (await csr('POST', `/api/reports/${p.token}/apply`, { mapping: p.mapping, statusMap, include: p.rows.filter((x) => x.include || x.change === 'unknown_status').map((x) => x.rowNo) })).body;
+  assert.equal(a.ok, true); assert.ok(a.updated >= 1); assert.equal(a.unmatched.length, 1);
+  const after = (await csr('GET', `/api/policies/${target.policy.id}`)).body;
+  assert.equal(after.status.std, target.newStatus);
+  assert.match(JSON.stringify(after), /report — uploaded by Carlos Diaz/);
+  const again = await up();
+  assert.equal(again.remembered, true); assert.equal(again.unknownStatuses.length, 0);
+  assert.equal(again.counts.update || 0, 0, 'the same report again changes nothing');
+  const agent = await client().login('mike@demo-agency.test');
+  assert.equal((await agent('POST', `/api/reports/${again.token}/apply`, { mapping: again.mapping, include: [1] })).status, 403);
 });

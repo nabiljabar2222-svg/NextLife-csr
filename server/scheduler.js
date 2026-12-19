@@ -1,6 +1,6 @@
 // Monitoring scheduler: carrier polling (webhook carriers poll only as a slow
 // safety net), CRM sync, threshold alerts, outbox delivery and data retention.
-import { all, run, get, getSettingInt, nowIso } from './db/index.js';
+import { all, run, get, getSetting, setSetting, getSettingInt, nowIso } from './db/index.js';
 import { adapterFor } from './carriers/registry.js';
 import { syncCarrier } from './sync/carrierSync.js';
 import { syncFromCrm } from './crm/crmService.js';
@@ -25,6 +25,32 @@ export function thresholdAlerts() {
     n += emit('unpaid_threshold', { policy: p, title: `${p.client_name} — issued ${unpaidDays}+ days ago, first premium not received`, body: p.policy_number, dedupeKey: `unpaid:${p.id}:${unpaidDays}` });
   }
   return n;
+}
+
+/**
+ * Once a day, a short to-do list for the CSRs: open cases due for a carrier check, carrier
+ * emails waiting for review, premiums behind and open requirements. The email version
+ * carries counts only, never client information.
+ */
+export function dailyDigest({ force = false } = {}) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!force && (getSetting('last_digest_date') === today || new Date().getUTCHours() < getSettingInt('digest_hour_utc'))) return null;
+  setSetting('last_digest_date', today);
+  const days = getSettingInt('portal_check_days');
+  const one = (sql, p = []) => get(sql, p).n;
+  const c = {
+    due: one(`SELECT COUNT(*) n FROM policies p JOIN carriers ca ON ca.id = p.carrier_id WHERE ca.integration_type = 'manual_entry'
+      AND p.std_status IN ('APP_SUBMITTED','PENDING_UW','REQUIREMENTS_NEEDED','APPROVED','ISSUED','ISSUED_NOT_PAID')
+      AND (p.last_carrier_sync IS NULL OR julianday('now') - julianday(p.last_carrier_sync) > ?)`, [days]),
+    emails: one(`SELECT COUNT(*) n FROM carrier_emails WHERE outcome = 'needs_review'`),
+    behind: one(`SELECT COUNT(*) n FROM policies WHERE std_status = 'PAID_IN_FORCE' AND premium_status IN ('grace_period','past_due')`),
+    reqs: one(`SELECT COUNT(*) n FROM policies WHERE std_status = 'REQUIREMENTS_NEEDED'`),
+  };
+  if (!c.due && !c.emails && !c.behind && !c.reqs) return { ...c, sent: 0 };
+  const parts = [c.due && `${c.due} case${c.due === 1 ? '' : 's'} due for a carrier check`, c.emails && `${c.emails} carrier email${c.emails === 1 ? '' : 's'} to review`,
+    c.behind && `${c.behind} premium${c.behind === 1 ? '' : 's'} behind`, c.reqs && `${c.reqs} case${c.reqs === 1 ? '' : 's'} waiting on requirements`].filter(Boolean);
+  const sent = emit('quiet_cases', { title: `Today: ${parts.join(' · ')}`, body: 'Start with Portal Check-ins and Carrier Emails.', dedupeKey: `digest:${today}`, roles: ['csr', 'admin', 'owner'], link: '#/checkins' });
+  return { ...c, sent };
 }
 
 export function retentionPurge() {
@@ -56,6 +82,7 @@ export async function tick() {
     if (crmSyncAllowed() && minutesSince(lastCrm) >= getSettingInt('crm_sync_minutes')) await syncFromCrm({ trigger: 'schedule' }).catch(() => {});
     if (mailboxDue()) await checkMailbox({ trigger: 'schedule' }).catch(() => {});
     thresholdAlerts();
+    dailyDigest();
     await flushOutbox();
     const lastPurge = get(`SELECT value FROM settings WHERE key = 'last_retention_purge'`)?.value;
     if (minutesSince(lastPurge) > 1440) { retentionPurge(); run(`INSERT INTO settings(key,value) VALUES('last_retention_purge',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, [nowIso()]); }
