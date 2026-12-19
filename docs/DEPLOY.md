@@ -46,8 +46,8 @@
    option.
 2. In the Render dashboard, click **New +**, then **Blueprint**.
 3. Connect your GitHub account when asked. When GitHub asks which repositories Render may see,
-   choose **Only select repositories**, pick `agency-csr`, and save.
-4. Back in Render, choose the `agency-csr` repository and click **Connect**.
+   choose **Only select repositories**, pick `NextLife-csr`, and save.
+4. Back in Render, choose the `NextLife-csr` repository and click **Connect**.
 5. Render reads the `render.yaml` file and shows one service, **agency-csr-demo**, on the **Free**
    plan. Type any name for the blueprint, such as "AI CSR demo", and click **Apply** (or **Deploy
    Blueprint**).
@@ -57,7 +57,7 @@
 
 **If you don't see Blueprint, or it fails,** create the service by hand:
 
-1. Click **New +**, then **Web Service**, and pick the `agency-csr` repository.
+1. Click **New +**, then **Web Service**, and pick the `NextLife-csr` repository.
 2. Set **Language** to **Docker** and **Instance Type** to **Free**.
 3. Under **Environment Variables**, add these three, each with the value `true`:
    - `DEMO_MODE`
@@ -111,7 +111,7 @@ This is a **second, separate** Render service. The demo stays as it is. The live
 > it, including Render (hosting) and any AI provider. Where health information is involved, that
 > includes a BAA. Until then, use the live setup only to connect and test PolicyTek.
 
-1. In Render, click **New +**, then **Web Service**, and pick the same `agency-csr` repository.
+1. In Render, click **New +**, then **Web Service**, and pick the same `NextLife-csr` repository.
 2. Fill in the settings:
    - **Name:** `agency-csr-live`
    - **Language:** **Docker**
